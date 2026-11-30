@@ -1,0 +1,1568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Unit Opening Notice Manager</title>
+  <link rel="icon" type="image/png" href="img/logo.png">
+  
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+    body { background-color: #f1f5f9; height: 100vh; overflow: hidden; }
+    .pdf-page { width: 216mm; height: 356mm; background: #ffffff; margin: 0 auto; padding: 0; box-sizing: border-box; font-family: 'Calibri', 'Helvetica Neue', Helvetica, Arial, sans-serif; overflow: hidden; }
+
+    .spinner { border: 4px solid rgba(255, 255, 255, 0.3); border-top: 4px solid #ffffff; border-radius: 50%; width: 40px; height: 40px; animation: spin 1s linear infinite; }
+    
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .tab-scroll::-webkit-scrollbar { height: 6px; }
+    .tab-scroll::-webkit-scrollbar-track { background: transparent; }
+    .tab-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+    .tab-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    
+    .office-tab { padding: 8px 18px; font-size: 14px; color: #334155; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; user-select: none; }
+    .office-tab:hover { background-color: #e2e8f0; }
+    .office-tab.active { color: #217346; border-bottom-color: #217346; font-weight: 600; background-color: #ffffff; }
+    
+    .ribbon-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px 10px; border-radius: 6px; font-size: 11px; color: #1e293b; transition: all 0.15s; cursor: pointer; user-select: none; }
+    .ribbon-btn:hover:not(:disabled) { background-color: #f1f5f9; }
+    .ribbon-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .ribbon-btn svg { width: 24px; height: 24px; margin-bottom: 4px; }
+    
+    input[type="date"].table-date-input {
+      border: 1px solid transparent;
+      background: transparent;
+      font-size: 12px;
+      color: #475569;
+      padding: 4px;
+      border-radius: 4px;
+      cursor: pointer;
+      outline: none;
+      width: 100%;
+    }
+    input[type="date"].table-date-input:hover { border-color: #cbd5e1; background: #f8fafc; }
+    input[type="date"].table-date-input:focus { border-color: #3b82f6; background: #fff; }
+    input[type="date"].table-date-input:disabled { background: transparent; color: #cbd5e1; cursor: not-allowed; }
+
+    /* --- ABISO SA PAGBUBUKAS NG UNIT FORMAL LETTER STYLES --- */
+    .notice-wrapper {
+      padding: 45px 55px;
+      background-color: #ffffff;
+      width: 100%;
+      height: 100%;
+      box-sizing: border-box;
+      color: #000000;
+      font-family: 'Calibri', 'Arial', sans-serif;
+      display: flex;
+      flex-direction: column;
+    }
+    .notice-header-img { width: 100%; margin-bottom: 20px; }
+    .notice-header-img img { width: 100%; max-height: 85px; object-fit: contain; object-position: left center; }
+    .notice-date-line { font-size: 16.5px; font-weight: 700; margin-bottom: 8px; line-height: 1.5; }
+    .notice-title {
+      font-size: 17.5px;
+      font-weight: 700;
+      text-decoration: underline;
+      text-underline-offset: 4px;
+      margin-bottom: 24px;
+      line-height: 1.35;
+    }
+    .notice-body {
+      font-size: 16px;
+      line-height: 1.65;
+      color: #000000;
+      text-align: left;
+    }
+    .notice-body p {
+      margin-bottom: 16px;
+      line-height: 1.65;
+    }
+    .fill-blank {
+      display: inline;
+      border-bottom: none !important;
+      text-decoration: none !important;
+      padding: 0 2px;
+      font-weight: 700;
+      line-height: inherit;
+      vertical-align: baseline;
+    }
+    .notice-reminders { margin: 16px 0 20px 0; line-height: 1.55; }
+    .notice-reminders-title { font-weight: 700; margin-bottom: 10px; }
+    .notice-reminders-list div { font-weight: 700; margin-bottom: 4px; }
+    .notice-signoff { margin-top: 22px; font-weight: 700; line-height: 1.4; }
+  </style>
+</head>
+<body class="p-2 md:p-4 flex flex-col w-full h-screen">
+
+  <!-- Loading Overlay -->
+  <div id="loadingOverlay" class="fixed inset-0 bg-slate-900 bg-opacity-70 z-50 hidden flex-col items-center justify-center backdrop-blur-sm">
+    <div class="spinner mb-4"></div>
+    <h2 id="loadingText" class="text-white text-xl font-bold">Syncing Database...</h2>
+    <p class="text-slate-300 mt-2">Communicating with Google Workspace.</p>
+  </div>
+
+  <!-- TEMPLATE PREVIEW MODAL -->
+  <div id="previewModal" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[92vh] flex flex-col">
+      <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+        <h3 class="text-lg font-bold text-slate-800">Notice Template Preview (Abiso sa Pagbubukas ng Unit)</h3>
+        <button onclick="closePreviewModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
+      </div>
+      <div id="previewContainer" class="p-6 overflow-y-auto bg-slate-200 flex justify-center flex-1"></div>
+      <div class="p-3 border-t border-slate-200 bg-slate-50 rounded-b-2xl flex justify-end">
+        <button onclick="closePreviewModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-sm">Close Preview</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- EDIT / ADD MODAL (CRUD) -->
+  <div id="editModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-40 hidden items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col">
+      <div class="p-4 border-b border-slate-200 flex justify-between items-center bg-slate-50 rounded-t-2xl">
+        <h3 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+          <svg class="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
+          <span>Edit Unit Opening Notice</span>
+        </h3>
+        <button onclick="closeEditModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
+      </div>
+
+      <div class="p-4 overflow-y-auto space-y-3 flex-1">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Property</label>
+            <select id="editProperty" onchange="autoFillLocation('edit')" class="w-full px-3 py-2 border rounded text-sm bg-white">
+              <option value="ECO 1">ECO 1</option>
+              <option value="ECO 2">ECO 2</option>
+              <option value="GREEN">GREEN</option>
+              <option value="HOMEY">HOMEY</option>
+              <option value="ADI">ADI</option>
+              <option value="KALAYAAN">KALAYAAN</option>
+              <option value="PLEASANT">PLEASANT</option>
+              <option value="DREAM">DREAM</option>
+              <option value="PENTHAUZ">PENTHAUZ</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Unit No. *</label>
+            <input type="text" id="editUnitNo" placeholder="e.g. 5-1" class="w-full px-3 py-2 border rounded text-sm">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Building / Location ("na matatagpuan sa...")</label>
+          <input type="text" id="editLocation" placeholder="e.g. Eve's Residences - ECO 1" class="w-full px-3 py-2 border rounded text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Notice Issue Date (DATE:)</label>
+          <input type="date" id="editNoticeDate" class="w-full px-3 py-2 border rounded text-sm">
+        </div>
+
+        <!-- Maintenance Schedule -->
+        <div class="bg-amber-50 p-3 rounded border border-amber-200 space-y-2">
+          <span class="text-xs font-bold text-amber-800 uppercase block">Maintenance Activity Schedule</span>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Maintenance Date</label>
+            <input type="date" id="editMaintDate" class="w-full px-2 py-1.5 border rounded text-sm bg-white">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Start Time</label>
+              <input type="text" id="editMaintStart" value="8:00am" class="w-full px-2 py-1.5 border rounded text-sm bg-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">End Time</label>
+              <input type="text" id="editMaintEnd" value="6:00pm" class="w-full px-2 py-1.5 border rounded text-sm bg-white">
+            </div>
+          </div>
+        </div>
+
+        <!-- Cleaning Schedule -->
+        <div class="bg-emerald-50 p-3 rounded border border-emerald-200 space-y-2">
+          <span class="text-xs font-bold text-emerald-800 uppercase block">Cleaning Activity Schedule</span>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Cleaning Date</label>
+            <input type="date" id="editCleanDate" class="w-full px-2 py-1.5 border rounded text-sm bg-white">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Start Time</label>
+              <input type="text" id="editCleanStart" value="8:00 am" class="w-full px-2 py-1.5 border rounded text-sm bg-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">End Time</label>
+              <input type="text" id="editCleanEnd" value="8:00pm" class="w-full px-2 py-1.5 border rounded text-sm bg-white">
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Admin Notes (Internal Only)</label>
+          <textarea id="editNotes" rows="2" class="w-full px-3 py-2 border rounded text-sm"></textarea>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Status</label>
+            <select id="editStatus" class="w-full px-3 py-2 border rounded text-sm bg-white">
+              <option value="Pending">Pending</option>
+              <option value="Generated">Generated</option>
+              <option value="Sent">Sent</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Date Sent</label>
+            <input type="date" id="editDateSent" class="w-full px-3 py-2 border rounded text-sm">
+          </div>
+        </div>
+      </div>
+
+      <div class="p-4 border-t border-slate-200 bg-slate-50 rounded-b-2xl flex gap-2 justify-end">
+        <button onclick="closeEditModal()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-lg font-bold text-sm">Cancel</button>
+        <button onclick="saveEdit()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-bold text-sm">Save Changes</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Office Ribbon UI -->
+  <div class="w-full bg-white shadow-sm border border-slate-300 rounded-t-lg mb-2 overflow-hidden shrink-0">
+    <div class="bg-[#217346] text-white px-4 py-1 flex justify-between items-center text-sm">
+      <div class="flex items-center gap-4">
+        <span class="font-bold">Unit Opening Notice Manager</span>
+        <span class="opacity-75 text-xs">Connected to Google Sheets & Drive</span>
+      </div>
+      <a id="openSheetLink" href="#" target="_blank" class="hidden text-xs bg-white/15 hover:bg-white/25 px-2.5 py-0.5 rounded font-medium transition">Open Database Sheet</a>
+    </div>
+
+    <!-- Ribbon Tabs -->
+    <div class="flex border-b border-slate-200 bg-slate-50 px-2 pt-1" id="ribbonTabs">
+      <div class="office-tab active" data-target="home">Home</div>
+      <div class="office-tab" data-target="insert">Insert</div>
+      <div class="office-tab" data-target="data">Data</div>
+      <div class="office-tab" data-target="template">Template</div>
+      <div class="office-tab" data-target="view">View</div>
+    </div>
+
+    <!-- Ribbon Toolbars -->
+    <div class="p-2 bg-white min-h-[82px] flex items-center border-b border-slate-300">
+      
+      <!-- HOME TAB -->
+      <div class="ribbon-content flex items-stretch gap-3 w-full" id="ribbon-home">
+        <!-- Data Source -->
+        <div class="flex flex-col items-center justify-between border-r border-slate-200 pr-4">
+          <div class="flex gap-1">
+            <label class="ribbon-btn">
+              <svg class="text-blue-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
+              <span>Import Excel</span>
+              <input type="file" id="excelInput" accept=".xlsx, .xls" class="hidden">
+            </label>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-0.5">Data Source</span>
+        </div>
+        
+        <!-- Batch Actions -->
+        <div class="flex flex-col items-center justify-between border-r border-slate-200 pr-4">
+          <div class="flex gap-2">
+            <button id="batchGenerateBtn" class="ribbon-btn">
+              <svg class="text-slate-800" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+              <span>Generate All</span>
+            </button>
+
+            <button id="generateSelectedBtn" class="ribbon-btn" disabled>
+              <svg class="text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
+              <span id="generateSelectedLabel">Generate Selected (0)</span>
+            </button>
+
+            <button id="downloadSelectedZipBtn" class="ribbon-btn" disabled>
+              <svg class="text-blue-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+              <span id="downloadSelectedLabel">Download Selected ZIP (0)</span>
+            </button>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-0.5">Batch Actions</span>
+        </div>
+
+        <!-- Cloud -->
+        <div class="flex flex-col items-center justify-between pr-2">
+          <div class="flex gap-1">
+            <button id="exportToDriveBtn" class="ribbon-btn">
+              <svg class="text-indigo-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 10-9.78 2.096A4.001 4.001 0 003 15z"></path></svg>
+              <span>Export to Drive</span>
+            </button>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-0.5">Cloud</span>
+        </div>
+      </div>
+
+      <!-- INSERT TAB -->
+      <div class="ribbon-content hidden flex items-stretch gap-4 w-full" id="ribbon-insert">
+        <div class="flex flex-col items-center justify-between border-r border-slate-200 pr-4">
+          <div class="flex gap-2">
+            <button onclick="openAddModal()" class="ribbon-btn">
+              <svg class="text-green-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"></path></svg>
+              <span>New Notice</span>
+            </button>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-0.5">Manual Entry</span>
+        </div>
+      </div>
+
+      <!-- DATA TAB -->
+      <div class="ribbon-content hidden flex items-stretch gap-4 w-full" id="ribbon-data">
+        <div class="flex flex-col items-center justify-between border-r border-slate-200 pr-4">
+          <div class="flex gap-2">
+            <button onclick="initDatabase()" class="ribbon-btn">
+              <svg class="text-blue-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+              <span>Sync Sheets</span>
+            </button>
+            <button id="clearCurrentTabBtn" class="ribbon-btn">
+              <svg class="text-red-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+              <span>Clear Tab</span>
+            </button>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-0.5">Data Management</span>
+        </div>
+      </div>
+
+      <!-- TEMPLATE TAB -->
+      <div class="ribbon-content hidden flex items-stretch gap-4 w-full" id="ribbon-template">
+        <div class="flex flex-col items-center justify-between border-r border-slate-200 pr-4">
+          <div class="flex gap-2">
+            <button onclick="previewBlankTemplate()" class="ribbon-btn">
+              <svg class="text-emerald-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
+              <span>Preview Form</span>
+            </button>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-0.5">Notice Layout</span>
+        </div>
+      </div>
+
+      <!-- VIEW TAB -->
+      <div class="ribbon-content hidden flex items-stretch gap-4 w-full" id="ribbon-view">
+        <div class="flex flex-col items-center justify-between border-r border-slate-200 pr-4">
+          <div class="flex gap-2">
+            <button onclick="toggleLeftPanel()" class="ribbon-btn">
+              <svg class="text-slate-700" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h7"></path></svg>
+              <span>Toggle Sidebar</span>
+            </button>
+            <button onclick="toggleSelectAll(true)" class="ribbon-btn">
+              <svg class="text-blue-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              <span>Select All</span>
+            </button>
+            <button onclick="toggleSelectAll(false)" class="ribbon-btn">
+              <svg class="text-slate-500" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M10 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2m7-2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+              <span>Deselect All</span>
+            </button>
+          </div>
+          <span class="text-[10px] text-slate-400 mt-0.5">Workspace View</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- Sheet Selection Area -->
+  <div id="sheetSelectionArea" class="hidden w-full mb-2 bg-yellow-50 border border-yellow-200 p-2 rounded-lg flex items-center gap-4 shrink-0">
+    <label class="text-sm font-bold text-yellow-800">Select Sheet to Import:</label>
+    <select id="sheetSelect" class="px-3 py-1 border border-yellow-300 rounded text-sm bg-white"></select>
+    <button id="confirmLoadSheetBtn" class="bg-yellow-600 hover:bg-yellow-700 text-white text-sm font-bold px-4 py-1 rounded">Load</button>
+  </div>
+
+  <!-- Main Content -->
+  <div class="w-full flex flex-col lg:flex-row gap-2 items-stretch flex-1 min-h-0">
+    
+    <!-- Left Panel: Create Unit Notice -->
+    <div id="leftSidebarPanel" class="w-full lg:w-80 bg-white p-4 rounded-2xl shadow-xl border border-slate-200 flex flex-col h-full shrink-0">
+      <h2 class="text-lg font-bold mb-2 text-slate-800 border-b pb-2 shrink-0 flex items-center gap-2">
+        <svg class="w-5 h-5 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+        Create Unit Notice
+      </h2>
+      
+      <div class="overflow-y-auto flex-1 pr-1 space-y-3">
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Property</label>
+            <select id="inputProperty" onchange="autoFillLocation('input')" class="w-full px-3 py-2 border rounded text-sm bg-white">
+              <option value="ECO 1">ECO 1</option>
+              <option value="ECO 2">ECO 2</option>
+              <option value="GREEN">GREEN</option>
+              <option value="HOMEY">HOMEY</option>
+              <option value="ADI">ADI</option>
+              <option value="KALAYAAN">KALAYAAN</option>
+              <option value="PLEASANT">PLEASANT</option>
+              <option value="DREAM">DREAM</option>
+              <option value="PENTHAUZ">PENTHAUZ</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Unit No. *</label>
+            <input type="text" id="inputUnitNo" placeholder="e.g. 5-1" class="w-full px-3 py-2 border rounded text-sm">
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Building / Location</label>
+          <input type="text" id="inputLocation" value="Eve's Residences - ECO 1" class="w-full px-3 py-2 border rounded text-sm">
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Notice Issue Date</label>
+          <input type="date" id="inputNoticeDate" class="w-full px-3 py-2 border rounded text-sm">
+        </div>
+
+        <!-- Maintenance Schedule -->
+        <div class="bg-amber-50 p-2.5 rounded border border-amber-200 space-y-2">
+          <span class="text-xs font-bold text-amber-800 uppercase block">Maintenance Activity</span>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Maintenance Date</label>
+            <input type="date" id="inputMaintDate" class="w-full px-2 py-1 border rounded text-sm bg-white">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Start Time</label>
+              <input type="text" id="inputMaintStart" value="8:00am" class="w-full px-2 py-1 border rounded text-sm bg-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">End Time</label>
+              <input type="text" id="inputMaintEnd" value="6:00pm" class="w-full px-2 py-1 border rounded text-sm bg-white">
+            </div>
+          </div>
+        </div>
+
+        <!-- Cleaning Schedule -->
+        <div class="bg-emerald-50 p-2.5 rounded border border-emerald-200 space-y-2">
+          <span class="text-xs font-bold text-emerald-800 uppercase block">Cleaning Activity</span>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Cleaning Date</label>
+            <input type="date" id="inputCleanDate" class="w-full px-2 py-1 border rounded text-sm bg-white">
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">Start Time</label>
+              <input type="text" id="inputCleanStart" value="8:00 am" class="w-full px-2 py-1 border rounded text-sm bg-white">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-600 uppercase mb-1">End Time</label>
+              <input type="text" id="inputCleanEnd" value="8:00pm" class="w-full px-2 py-1 border rounded text-sm bg-white">
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-xs font-bold text-slate-600 uppercase mb-1">Internal Notes</label>
+          <textarea id="inputNotes" rows="2" placeholder="Optional admin notes" class="w-full px-3 py-2 border rounded text-sm"></textarea>
+        </div>
+      </div>
+      
+      <div class="shrink-0 mt-2 pt-2 border-t">
+        <button id="addFormBtn" class="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-2 rounded-lg text-sm shadow-sm">Add to Current Tab</button>
+      </div>
+    </div>
+
+    <!-- Right Panel: Data Table -->
+    <div class="w-full lg:flex-1 bg-white border border-slate-200 rounded-2xl shadow-sm flex flex-col h-full flex-1 min-h-0">
+      
+      <div class="p-4 border-b border-slate-200 bg-slate-50 rounded-t-2xl flex flex-col gap-2 shrink-0">
+        <div class="flex flex-col items-center justify-center text-center gap-1">
+          <div class="flex flex-row gap-2 mt-1">
+            <span class="bg-yellow-100 text-yellow-800 text-xs font-bold px-3 py-1 rounded-full" id="countPending">0 Pending</span>
+            <span class="bg-blue-100 text-blue-800 text-xs font-bold px-3 py-1 rounded-full" id="countGenerated">0 Generated</span>
+            <span class="bg-green-100 text-green-800 text-xs font-bold px-3 py-1 rounded-full" id="countSent">0 Sent</span>
+          </div>
+        </div>
+
+        <div id="tabsContainer" class="flex items-center gap-2 overflow-x-auto tab-scroll pb-1 mt-2"></div>
+
+        <div class="flex flex-col sm:flex-row gap-2 mt-1">
+          <div class="flex-1 relative">
+            <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              <svg class="h-4 w-4 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path></svg>
+            </div>
+            <input type="text" id="searchInput" placeholder="Search Unit No. or Location..." class="w-full pl-9 pr-4 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm bg-white">
+          </div>
+          
+          <select id="statusFilter" class="w-full sm:w-36 px-3 py-1.5 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 text-sm bg-white">
+            <option value="ALL">All Statuses</option>
+            <option value="Pending">Pending Only</option>
+            <option value="Generated">Generated Only</option>
+            <option value="Sent">Sent Only</option>
+          </select>
+        </div>
+      </div>
+      
+      <div class="overflow-auto flex-1 p-0 min-h-0">
+        <table class="w-full text-left border-collapse min-w-max">
+          <thead class="bg-slate-100 text-slate-600 uppercase text-xs font-bold sticky top-0 shadow-sm z-10">
+            <tr>
+              <th class="px-3 py-2 border-b text-center w-10">
+                <input type="checkbox" id="selectAllCheckbox" onchange="toggleSelectAll(this.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+              </th>
+              <th class="px-4 py-2 border-b">Unit No.</th>
+              <th class="px-4 py-2 border-b">Building / Location</th>
+              <th class="px-4 py-2 border-b">Issue Date</th>
+              <th class="px-4 py-2 border-b">Maintenance Schedule</th>
+              <th class="px-4 py-2 border-b">Cleaning Schedule</th>
+              <th class="px-4 py-2 border-b">Status</th>
+              <th class="px-4 py-2 border-b text-center">PDF</th>
+              <th class="px-4 py-2 border-b text-right">Actions</th>
+              <th class="px-4 py-2 border-b text-center">Date Sent</th>
+            </tr>
+          </thead>
+          <tbody id="spreadsheetBody" class="divide-y divide-slate-100 text-sm"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hidden PDF Template (Formal Letter Layout) -->
+  <div id="pdf-template" style="position: absolute; top: -9999px; left: -9999px; opacity: 0; pointer-events: none;">
+    <div id="form-page" class="pdf-page relative">
+      <div class="notice-wrapper">
+        
+        <div class="notice-header-img">
+          <img src="img/header.png" alt="Eve's Residences" onerror="this.style.display='none'">
+        </div>
+
+        <div class="notice-date-line">
+          DATE: <span class="fill-blank" id="outNoticeDate"></span>
+        </div>
+        <div class="notice-title">
+          Abiso sa Pagbubukas ng Unit para sa Maintenance at Cleaning Activity
+        </div>
+
+        <div class="notice-body">
+          <p>Magandang araw,</p>
+
+          <p>
+            Ipinapaalam po ng Admin and Management na ang Unit No. <span class="fill-blank" id="outUnitNo"></span>, na matatagpuan sa <span class="fill-blank" id="outLocation"></span>, ay pahihintulutang buksan para sa maintenance activity sa ika-<span class="fill-blank" id="outMaintDay"></span> ng <span class="fill-blank" id="outMaintMonth"></span> 20<span class="fill-blank" id="outMaintYear"></span>, mula <span class="fill-blank" id="outMaintStart">8:00am</span> hanggang <span class="fill-blank" id="outMaintEnd">6:00pm</span>.
+          </p>
+
+          <p>
+            Ang cleaning activity ay gaganapin sa ika-<span class="fill-blank" id="outCleanDay"></span> ng <span class="fill-blank" id="outCleanMonth"></span> 20<span class="fill-blank" id="outCleanYear"></span>, mula <span class="fill-blank" id="outCleanStart">8:00 am</span> hanggang <span class="fill-blank" id="outCleanEnd">8:00pm</span>, at ito ay para lamang sa mga itinalagang cleaners.
+          </p>
+
+          <p>
+            Ang pagbubukas ng unit ay eksklusibo para sa maintenance personnel at cleaners. Hindi ito bukas para sa tenants o anumang iba pang aktibidad.
+          </p>
+
+          <div class="notice-reminders">
+            <div class="notice-reminders-title">Pinapaalalahanan ang lahat na:</div>
+            <div class="notice-reminders-list">
+              <div>Gamitin lamang ang unit para sa opisyal na maintenance at cleaning purposes</div>
+              <div>Sundin ang itinakdang oras ng pagbubukas at pagsasara</div>
+              <div>Panatilihin ang kalinisan, kaayusan, at kaligtasan ng unit</div>
+              <div>Siguraduhing maayos na maisara at masecure ang unit matapos ang gawain</div>
+            </div>
+          </div>
+
+          <p>
+            Mahigpit na ipinagbabawal ang anumang hindi awtorisadong paggamit ng unit.
+          </p>
+
+          <p>
+            Para sa anumang katanungan o paglilinaw, makipag-ugnayan lamang sa tanggapan ng Administrasyon.
+          </p>
+
+          <p>
+            Maraming salamat sa inyong kooperasyon.
+          </p>
+
+          <div class="notice-signoff">
+            Lubos na gumagalang,<br>
+            ADMIN AND MANAGEMENT
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+  
+
+  <script>
+   const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyU0zjrw-5_rLJXYwuDJeJL5I1CDyybO4iKdUfh58FxVnj2SRy4_ILtDrJBWs0WqleJ3w/exec';
+const ROOT_FOLDER_ID = '1EkR0jMMYP5f03aMsiXo2AUMF_BxIYra3';
+const SPREADSHEET_ID = '1D2VfWn4ft4V99B-ZyqJ_qD2XOeSIxrx_VJvlwFck3Co';
+
+const PROPERTIES = ['ECO 1', 'ECO 2', 'GREEN', 'HOMEY', 'ADI', 'KALAYAAN', 'PLEASANT', 'DREAM', 'PENTHAUZ'];
+const DEFAULT_PROPERTY = 'ECO 1';
+
+const TAGALOG_MONTHS = [
+  'Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo',
+  'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre'
+];
+
+let appData = {};
+let activeTab = null;
+let selectedIds = new Set();
+let workbookCache = null;
+let currentEditingRecord = null;
+let isAddMode = false;
+
+function normalizePropertyName(rawVal) {
+  const upper = String(rawVal || '').trim().toUpperCase();
+  const exact = PROPERTIES.find(p => p.toUpperCase() === upper);
+  if (exact) return exact;
+
+  const prefix = PROPERTIES.find(
+    p => upper.startsWith(p.toUpperCase() + ' ') || upper.startsWith(p.toUpperCase() + '-')
+  );
+  return prefix || DEFAULT_PROPERTY;
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('inputNoticeDate').value = today;
+  document.getElementById('inputMaintDate').value = today;
+  document.getElementById('inputCleanDate').value = today;
+});
+
+window.autoFillLocation = function(prefix) {
+  const prop = normalizePropertyName(document.getElementById(`${prefix}Property`).value);
+  document.getElementById(`${prefix}Location`).value = `Eve's Residences - ${prop}`;
+};
+
+window.toggleLeftPanel = function() {
+  const panel = document.getElementById('leftSidebarPanel');
+  panel.classList.toggle('hidden');
+};
+
+window.previewBlankTemplate = function() {
+  const previewContainer = document.getElementById('previewContainer');
+  const clone = document.getElementById('form-page').cloneNode(true);
+  clone.style.transform = 'scale(0.85)';
+  clone.style.transformOrigin = 'top center';
+  clone.style.boxShadow = '0 10px 25px rgba(0,0,0,0.15)';
+  previewContainer.innerHTML = '';
+  previewContainer.appendChild(clone);
+  document.getElementById('previewModal').classList.remove('hidden');
+  document.getElementById('previewModal').classList.add('flex');
+};
+
+window.closePreviewModal = function() {
+  document.getElementById('previewModal').classList.add('hidden');
+  document.getElementById('previewModal').classList.remove('flex');
+};
+
+const tabs = document.querySelectorAll('.office-tab');
+const contents = document.querySelectorAll('.ribbon-content');
+
+tabs.forEach(tab => {
+  tab.addEventListener('click', () => {
+    tabs.forEach(t => t.classList.remove('active'));
+    contents.forEach(c => c.classList.add('hidden'));
+    tab.classList.add('active');
+    document.getElementById(`ribbon-${tab.dataset.target}`).classList.remove('hidden');
+  });
+});
+
+async function callAppsScript(payloadObj) {
+  const res = await fetch(APPS_SCRIPT_URL, {
+    method: 'POST',
+    body: JSON.stringify({
+      ...payloadObj,
+      rootFolderId: ROOT_FOLDER_ID,
+      spreadsheetId: SPREADSHEET_ID
+    })
+  });
+  const rawText = await res.text();
+  if (!rawText) {
+    throw new Error("Empty response from Google Apps Script. Verify deployment URL and permissions.");
+  }
+  return JSON.parse(rawText);
+}
+
+async function initDatabase() {
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = "Loading Data from Google Sheets...";
+
+  try {
+    const res = await callAppsScript({ action: 'load' });
+
+    if (res.success) {
+      appData = {};
+      if (res.spreadsheetUrl) {
+        const link = document.getElementById('openSheetLink');
+        if (link) {
+          link.href = res.spreadsheetUrl;
+          link.classList.remove('hidden');
+        }
+      }
+
+      PROPERTIES.forEach(prop => {
+        appData[prop] = [];
+      });
+
+      for (const rawKey in res.data) {
+        if (!Array.isArray(res.data[rawKey])) continue;
+        const cleanProp = normalizePropertyName(rawKey);
+        res.data[rawKey].forEach(item => {
+          const prop = normalizePropertyName(item.property || cleanProp);
+          item.id = item.id || `${item.unitNo}_${item.noticeDate}`;
+          item.pdfUrl = item.pdfUrl || '';
+          if (!item.status) item.status = 'Pending';
+          if (!item.dateSent) item.dateSent = '';
+          item.property = prop;
+          item.location = item.location || `Eve's Residences - ${prop}`;
+          item.maintStart = item.maintStart || '8:00am';
+          item.maintEnd = item.maintEnd || '6:00pm';
+          item.cleanStart = item.cleanStart || '8:00 am';
+          item.cleanEnd = item.cleanEnd || '8:00pm';
+          appData[prop].push(item);
+        });
+      }
+
+      activeTab = normalizePropertyName(activeTab || PROPERTIES[0]);
+      selectedIds.clear();
+      renderTabs();
+      renderSpreadsheet();
+    } else {
+      alert("Failed to load database: " + res.error);
+    }
+  } catch (error) {
+    console.error(error);
+    PROPERTIES.forEach(prop => { if (!appData[prop]) appData[prop] = []; });
+    activeTab = normalizePropertyName(activeTab || PROPERTIES[0]);
+    renderTabs();
+    renderSpreadsheet();
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+}
+
+async function syncToDatabase(record, tabName, actionType) {
+  const cleanTab = normalizePropertyName(tabName || record.property);
+  try {
+    return await callAppsScript({
+      action: actionType,
+      tabName: cleanTab,
+      id: record.id,
+      property: cleanTab,
+      unitNo: record.unitNo,
+      location: record.location,
+      noticeDate: record.noticeDate,
+      maintDate: record.maintDate,
+      maintStart: record.maintStart,
+      maintEnd: record.maintEnd,
+      cleanDate: record.cleanDate,
+      cleanStart: record.cleanStart,
+      cleanEnd: record.cleanEnd,
+      notes: record.notes || '',
+      status: record.status,
+      pdfUrl: record.pdfUrl || '',
+      dateSent: record.dateSent || ''
+    });
+  } catch (e) {
+    console.error(e);
+    return { success: false };
+  }
+}
+
+function formatDate(dateObj) {
+  const yyyy = dateObj.getFullYear();
+  const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+  const dd = String(dateObj.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function toDateInputValue(val) {
+  if (!val) return '';
+  if (val instanceof Date) return isNaN(val) ? '' : formatDate(val);
+  if (typeof val === 'number') {
+    const d = new Date(Math.round((val - 25569) * 86400 * 1000));
+    return isNaN(d) ? '' : formatDate(d);
+  }
+  const s = String(val).trim();
+  if (!s) return '';
+  if (s.includes('T')) return s.split('T')[0];
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  return isNaN(d) ? '' : formatDate(d);
+}
+
+function formatDisplayDate(dateStr) {
+  if (!dateStr) return '—';
+  const parts = toDateInputValue(dateStr).split('-');
+  if (parts.length !== 3) return dateStr;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+}
+
+function parseTagalogDateParts(dateStr) {
+  const clean = toDateInputValue(dateStr);
+  if (!clean) return { day: '', month: '', year2: '' };
+  const [yyyy, mm, dd] = clean.split('-');
+  const day = String(parseInt(dd, 10));
+  const month = TAGALOG_MONTHS[parseInt(mm, 10) - 1] || '';
+  const year2 = yyyy.slice(-2);
+  return { day, month, year2 };
+}
+
+function getMonthFolderName(dateStr) {
+  const clean = toDateInputValue(dateStr);
+  let d = clean ? new Date(clean + 'T00:00:00') : new Date();
+  if (isNaN(d.getTime())) d = new Date();
+  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+}
+
+function updateBatchRibbonState() {
+  const count = selectedIds.size;
+  const genSelBtn = document.getElementById('generateSelectedBtn');
+  const zipSelBtn = document.getElementById('downloadSelectedZipBtn');
+  const genSelLabel = document.getElementById('generateSelectedLabel');
+  const zipSelLabel = document.getElementById('downloadSelectedLabel');
+
+  if (genSelLabel) genSelLabel.textContent = `Generate Selected (${count})`;
+  if (zipSelLabel) zipSelLabel.textContent = `Download Selected ZIP (${count})`;
+
+  if (genSelBtn) genSelBtn.disabled = count === 0;
+  if (zipSelBtn) zipSelBtn.disabled = count === 0;
+}
+
+window.toggleRowSelection = function(recordId, checked) {
+  if (checked) selectedIds.add(recordId);
+  else selectedIds.delete(recordId);
+  updateBatchRibbonState();
+};
+
+window.toggleSelectAll = function(checked) {
+  const records = (activeTab && appData[activeTab]) ? appData[activeTab] : [];
+  selectedIds.clear();
+  if (checked) {
+    records.forEach(r => selectedIds.add(r.id));
+  }
+  const selectAllCb = document.getElementById('selectAllCheckbox');
+  if (selectAllCb) selectAllCb.checked = checked && records.length > 0;
+  renderSpreadsheet();
+};
+
+function renderTabs() {
+  const tabsContainer = document.getElementById('tabsContainer');
+  tabsContainer.innerHTML = '';
+
+  PROPERTIES.forEach(tabName => {
+    const isActive = tabName === activeTab;
+    const tabBtn = document.createElement('button');
+    tabBtn.className = `px-4 py-2 rounded-t-lg font-bold text-sm transition-colors border-b-2 whitespace-nowrap ${isActive ? 'bg-white border-blue-600 text-blue-700 shadow-sm' : 'bg-slate-200 border-transparent text-slate-600 hover:bg-slate-300'}`;
+    tabBtn.textContent = tabName;
+
+    tabBtn.addEventListener('click', () => {
+      activeTab = tabName;
+      selectedIds.clear();
+      document.getElementById('searchInput').value = '';
+      document.getElementById('statusFilter').value = 'ALL';
+      renderTabs();
+      renderSpreadsheet();
+    });
+
+    tabsContainer.appendChild(tabBtn);
+  });
+}
+
+function renderSpreadsheet() {
+  const spreadsheetBody = document.getElementById('spreadsheetBody');
+  spreadsheetBody.innerHTML = '';
+  updateBatchRibbonState();
+
+  let pending = 0, generated = 0, sent = 0;
+
+  if (!activeTab || !appData[activeTab] || appData[activeTab].length === 0) {
+    spreadsheetBody.innerHTML = `<tr><td colspan="10" class="px-4 py-12 text-center text-slate-400">No notices in "${activeTab}" tab.</td></tr>`;
+    document.getElementById('countPending').textContent = `0 Pending`;
+    document.getElementById('countGenerated').textContent = `0 Generated`;
+    document.getElementById('countSent').textContent = `0 Sent`;
+    const selectAllCb = document.getElementById('selectAllCheckbox');
+    if (selectAllCb) selectAllCb.checked = false;
+    return;
+  }
+
+  const records = appData[activeTab];
+  const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+  const statusValue = document.getElementById('statusFilter').value;
+
+  records.forEach(b => {
+    if (b.status === 'Pending') pending++;
+    else if (b.status === 'Generated') generated++;
+    else if (b.status === 'Sent') sent++;
+  });
+
+  const filtered = records.filter(b => {
+    const matchesSearch = (b.unitNo || '').toLowerCase().includes(searchTerm)
+      || (b.location || '').toLowerCase().includes(searchTerm);
+    const matchesStatus = (statusValue === 'ALL') || (b.status === statusValue);
+    return matchesSearch && matchesStatus;
+  });
+
+  const selectAllCb = document.getElementById('selectAllCheckbox');
+  if (selectAllCb) {
+    selectAllCb.checked = filtered.length > 0 && filtered.every(r => selectedIds.has(r.id));
+  }
+
+  if (filtered.length === 0) {
+    spreadsheetBody.innerHTML = `<tr><td colspan="10" class="px-4 py-12 text-center text-slate-400">No notices found matching your search.</td></tr>`;
+  } else {
+    filtered.forEach((rec) => {
+      let badgeClass = 'bg-yellow-100 text-yellow-800';
+      if (rec.status === 'Generated') badgeClass = 'bg-blue-100 text-blue-800';
+      if (rec.status === 'Sent') badgeClass = 'bg-green-100 text-green-800';
+
+      const hasPdf = rec.pdfUrl && String(rec.pdfUrl).trim() !== '';
+      const pdfCell = hasPdf
+        ? `<a href="${rec.pdfUrl}" target="_blank" rel="noopener" class="text-blue-600 hover:underline font-bold text-xs">View PDF</a>`
+        : `<span class="text-slate-300 text-xs">—</span>`;
+
+      const isDisabled = rec.status !== 'Sent';
+      const disabledAttr = isDisabled ? 'disabled' : '';
+      const cleanDateSent = toDateInputValue(rec.dateSent);
+      const safeId = rec.id.replace(/'/g, "\\'");
+      const isChecked = selectedIds.has(rec.id) ? 'checked' : '';
+
+      const dateSentHtml = `<input type="date" class="table-date-input" value="${cleanDateSent}" ${disabledAttr} onchange="updateDateSent('${safeId}', this.value)">`;
+
+      let actionBtn = '';
+      if (rec.status === 'Pending') {
+        actionBtn = `
+          <div class="flex justify-end items-center gap-1">
+            <button onclick="generateSingle('${safeId}')" class="bg-slate-800 text-white px-2 py-1 rounded text-xs font-bold hover:bg-slate-900">Generate</button>
+            <button onclick="openEditModal('${safeId}')" class="bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-blue-700">Edit</button>
+            <button onclick="deleteRecord('${safeId}')" class="bg-red-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-red-700">Del</button>
+          </div>`;
+      } else if (rec.status === 'Generated') {
+        actionBtn = `
+          <div class="flex justify-end items-center gap-1 flex-wrap">
+            <button onclick="regenerateSingle('${safeId}')" class="bg-slate-500 text-white px-2 py-1 rounded text-xs font-bold hover:bg-slate-600">Regenerate</button>
+            <button onclick="markAsSent('${safeId}')" class="bg-green-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-green-700">Sent</button>
+            <button onclick="openEditModal('${safeId}')" class="bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-blue-700">Edit</button>
+            <button onclick="deleteRecord('${safeId}')" class="bg-red-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-red-700">Del</button>
+          </div>`;
+      } else {
+        actionBtn = `
+          <div class="flex justify-end items-center gap-1">
+            <button onclick="openEditModal('${safeId}')" class="bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-blue-700">Edit</button>
+            <button onclick="deleteRecord('${safeId}')" class="bg-red-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-red-700">Del</button>
+          </div>`;
+      }
+
+      const maintText = `${formatDisplayDate(rec.maintDate)} (${rec.maintStart} - ${rec.maintEnd})`;
+      const cleanText = `${formatDisplayDate(rec.cleanDate)} (${rec.cleanStart} - ${rec.cleanEnd})`;
+
+      const tr = document.createElement('tr');
+      tr.className = "hover:bg-slate-50 transition-colors";
+      tr.innerHTML = `
+        <td class="px-3 py-3 text-center">
+          <input type="checkbox" ${isChecked} onchange="toggleRowSelection('${safeId}', this.checked)" class="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer">
+        </td>
+        <td class="px-4 py-3 font-bold text-slate-800">${rec.unitNo}</td>
+        <td class="px-4 py-3 text-slate-600">${rec.location}</td>
+        <td class="px-4 py-3 text-slate-600">${formatDisplayDate(rec.noticeDate)}</td>
+        <td class="px-4 py-3 text-slate-600 text-xs">${maintText}</td>
+        <td class="px-4 py-3 text-slate-600 text-xs">${cleanText}</td>
+        <td class="px-4 py-3"><span class="px-2 py-1 text-[10px] uppercase tracking-wide rounded-full font-bold ${badgeClass}">${rec.status}</span></td>
+        <td class="px-4 py-3 text-center">${pdfCell}</td>
+        <td class="px-4 py-3 text-right">${actionBtn}</td>
+        <td class="px-4 py-3 text-center">${dateSentHtml}</td>
+      `;
+      spreadsheetBody.appendChild(tr);
+    });
+  }
+
+  document.getElementById('countPending').textContent = `${pending} Pending`;
+  document.getElementById('countGenerated').textContent = `${generated} Generated`;
+  document.getElementById('countSent').textContent = `${sent} Sent`;
+}
+
+window.openAddModal = function() {
+  if (!activeTab) return alert("Select a tab first.");
+  isAddMode = true;
+  currentEditingRecord = null;
+  const today = new Date().toISOString().split('T')[0];
+  const baseProp = normalizePropertyName(activeTab);
+
+  document.getElementById('editProperty').value = baseProp;
+  document.getElementById('editUnitNo').value = '';
+  document.getElementById('editLocation').value = `Eve's Residences - ${baseProp}`;
+  document.getElementById('editNoticeDate').value = today;
+  document.getElementById('editMaintDate').value = today;
+  document.getElementById('editMaintStart').value = '8:00am';
+  document.getElementById('editMaintEnd').value = '6:00pm';
+  document.getElementById('editCleanDate').value = today;
+  document.getElementById('editCleanStart').value = '8:00 am';
+  document.getElementById('editCleanEnd').value = '8:00pm';
+  document.getElementById('editNotes').value = '';
+  document.getElementById('editStatus').value = 'Pending';
+  document.getElementById('editDateSent').value = '';
+
+  document.getElementById('editModal').querySelector('h3 span').textContent = 'Create Unit Opening Notice';
+  document.getElementById('editModal').classList.remove('hidden');
+  document.getElementById('editModal').classList.add('flex');
+};
+
+window.openEditModal = function(recordId) {
+  if (!activeTab) return;
+  const rec = appData[activeTab].find(b => b.id === recordId);
+  if (!rec) return alert("Notice not found.");
+  isAddMode = false;
+  currentEditingRecord = rec;
+
+  document.getElementById('editProperty').value = normalizePropertyName(rec.property || activeTab);
+  document.getElementById('editUnitNo').value = rec.unitNo || '';
+  document.getElementById('editLocation').value = rec.location || '';
+  document.getElementById('editNoticeDate').value = toDateInputValue(rec.noticeDate);
+  document.getElementById('editMaintDate').value = toDateInputValue(rec.maintDate);
+  document.getElementById('editMaintStart').value = rec.maintStart || '8:00am';
+  document.getElementById('editMaintEnd').value = rec.maintEnd || '6:00pm';
+  document.getElementById('editCleanDate').value = toDateInputValue(rec.cleanDate);
+  document.getElementById('editCleanStart').value = rec.cleanStart || '8:00 am';
+  document.getElementById('editCleanEnd').value = rec.cleanEnd || '8:00pm';
+  document.getElementById('editNotes').value = rec.notes || '';
+  document.getElementById('editStatus').value = rec.status || 'Pending';
+  document.getElementById('editDateSent').value = toDateInputValue(rec.dateSent);
+
+  const modal = document.getElementById('editModal');
+  modal.querySelector('h3 span').textContent = 'Edit Unit Opening Notice';
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+};
+
+window.closeEditModal = function() {
+  const modal = document.getElementById('editModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+  currentEditingRecord = null;
+  isAddMode = false;
+};
+
+window.saveEdit = async function() {
+  const unitNo = document.getElementById('editUnitNo').value.trim();
+  if (!unitNo) return alert("Unit No. is required.");
+
+  const property = normalizePropertyName(document.getElementById('editProperty').value);
+  const location = document.getElementById('editLocation').value.trim() || `Eve's Residences - ${property}`;
+  const noticeDate = document.getElementById('editNoticeDate').value;
+  const maintDate = document.getElementById('editMaintDate').value;
+  const maintStart = document.getElementById('editMaintStart').value.trim();
+  const maintEnd = document.getElementById('editMaintEnd').value.trim();
+  const cleanDate = document.getElementById('editCleanDate').value;
+  const cleanStart = document.getElementById('editCleanStart').value.trim();
+  const cleanEnd = document.getElementById('editCleanEnd').value.trim();
+  const notes = document.getElementById('editNotes').value.trim();
+  const status = document.getElementById('editStatus').value;
+  const dateSent = document.getElementById('editDateSent').value || '';
+
+  const targetTab = property;
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = isAddMode ? 'Creating notice...' : 'Saving changes...';
+
+  try {
+    if (isAddMode) {
+      if (!appData[targetTab]) appData[targetTab] = [];
+      const newRec = {
+        id: `${unitNo}_${Date.now()}`,
+        property, unitNo, location, noticeDate,
+        maintDate, maintStart, maintEnd,
+        cleanDate, cleanStart, cleanEnd,
+        notes, status, pdfUrl: '', dateSent
+      };
+      appData[targetTab].push(newRec);
+      await syncToDatabase(newRec, targetTab, 'save');
+      activeTab = targetTab;
+    } else {
+      if (!currentEditingRecord) throw new Error("No record selected.");
+      const originalTab = normalizePropertyName(activeTab);
+      const propertyChanged = property !== originalTab;
+
+      const updated = {
+        ...currentEditingRecord,
+        property, unitNo, location, noticeDate,
+        maintDate, maintStart, maintEnd,
+        cleanDate, cleanStart, cleanEnd,
+        notes, status, dateSent
+      };
+
+      if (propertyChanged) {
+        await callAppsScript({ action: 'delete', tabName: originalTab, id: currentEditingRecord.id });
+        const oldIdx = appData[originalTab].findIndex(b => b.id === currentEditingRecord.id);
+        if (oldIdx !== -1) appData[originalTab].splice(oldIdx, 1);
+
+        if (!appData[targetTab]) appData[targetTab] = [];
+        appData[targetTab].push(updated);
+        await syncToDatabase(updated, targetTab, 'save');
+        activeTab = targetTab;
+      } else {
+        const idx = appData[originalTab].findIndex(b => b.id === currentEditingRecord.id);
+        if (idx !== -1) appData[originalTab][idx] = updated;
+        await syncToDatabase(updated, targetTab, 'update');
+      }
+    }
+
+    closeEditModal();
+    renderTabs();
+    renderSpreadsheet();
+  } catch (err) {
+    console.error(err);
+    alert("Error: " + err.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+};
+
+window.deleteRecord = async function(recordId) {
+  if (!activeTab) return;
+  const idx = appData[activeTab].findIndex(b => b.id === recordId);
+  if (idx === -1) return alert("Notice not found.");
+  const rec = appData[activeTab][idx];
+
+  if (!confirm(`Delete Unit Opening Notice for Unit ${rec.unitNo} from "${activeTab}"?`)) return;
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = `Deleting Unit ${rec.unitNo}...`;
+
+  try {
+    await callAppsScript({ action: 'delete', tabName: activeTab, id: rec.id });
+    appData[activeTab].splice(idx, 1);
+    selectedIds.delete(rec.id);
+    renderSpreadsheet();
+  } catch (e) {
+    console.error(e);
+    alert("Error deleting notice: " + e.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+};
+
+document.getElementById('searchInput').addEventListener('input', renderSpreadsheet);
+document.getElementById('statusFilter').addEventListener('change', renderSpreadsheet);
+
+window.updateDateSent = async function(recordId, newDateStr) {
+  const rec = appData[activeTab].find(b => b.id === recordId);
+  if (!rec) return;
+  rec.dateSent = newDateStr;
+  await syncToDatabase(rec, activeTab, 'update');
+};
+
+async function generatePDFDoc(rec) {
+  const safeSetText = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+
+  const maintParts = parseTagalogDateParts(rec.maintDate);
+  const cleanParts = parseTagalogDateParts(rec.cleanDate);
+
+  safeSetText('outNoticeDate', formatDisplayDate(rec.noticeDate));
+  safeSetText('outUnitNo', rec.unitNo || '');
+  safeSetText('outLocation', rec.location || '');
+
+  safeSetText('outMaintDay', maintParts.day);
+  safeSetText('outMaintMonth', maintParts.month);
+  safeSetText('outMaintYear', maintParts.year2);
+  safeSetText('outMaintStart', rec.maintStart || '8:00am');
+  safeSetText('outMaintEnd', rec.maintEnd || '6:00pm');
+
+  safeSetText('outCleanDay', cleanParts.day);
+  safeSetText('outCleanMonth', cleanParts.month);
+  safeSetText('outCleanYear', cleanParts.year2);
+  safeSetText('outCleanStart', rec.cleanStart || '8:00 am');
+  safeSetText('outCleanEnd', rec.cleanEnd || '8:00pm');
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('p', 'mm', [216, 356]);
+  const formPage = document.getElementById('form-page');
+
+  const canvas = await html2canvas(formPage, {
+    scale: 3,
+    useCORS: true,
+    windowWidth: 1000
+  });
+
+  const imgData = canvas.toDataURL('image/jpeg', 0.9);
+  doc.addImage(imgData, 'JPEG', 0, 0, 216, 356);
+  return doc;
+}
+
+async function uploadPdfToDrive(rec, doc) {
+  const fileName = `Abiso sa Pagbubukas ng Unit - Unit ${rec.unitNo} (${rec.noticeDate}).pdf`;
+  const monthName = getMonthFolderName(rec.maintDate || rec.noticeDate);
+  const propertyName = normalizePropertyName(rec.property || activeTab);
+  const base64Data = doc.output('datauristring').split(',')[1];
+
+  const uploadData = await callAppsScript({
+    action: 'uploadPdf',
+    fileName: fileName,
+    base64: base64Data,
+    propertyName: propertyName,
+    monthName: monthName,
+    unitNo: rec.unitNo
+  });
+
+  const isSuccess = uploadData && (uploadData.success === true || (uploadData.data && uploadData.data.success === true));
+  const fileUrl = uploadData && (uploadData.fileUrl || (uploadData.data && uploadData.data.fileUrl));
+
+  if (!isSuccess || !fileUrl) {
+    throw new Error("Upload failed: " + JSON.stringify(uploadData));
+  }
+  return fileUrl;
+}
+
+window.generateSingle = async function(recordId) {
+  const rec = appData[activeTab].find(b => b.id === recordId);
+  if (!rec) return;
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = `Generating Notice for Unit ${rec.unitNo}...`;
+
+  try {
+    const doc = await generatePDFDoc(rec);
+    document.getElementById('loadingText').textContent = `Uploading to Drive...`;
+    rec.pdfUrl = await uploadPdfToDrive(rec, doc);
+    rec.status = 'Generated';
+    renderSpreadsheet();
+    await syncToDatabase(rec, activeTab, 'update');
+  } catch (error) {
+    console.error(error);
+    alert("Error generating PDF: " + error.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+};
+
+window.regenerateSingle = async function(recordId) {
+  const rec = appData[activeTab].find(b => b.id === recordId);
+  if (!rec) return;
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = `Regenerating Notice for Unit ${rec.unitNo}...`;
+
+  try {
+    const doc = await generatePDFDoc(rec);
+    document.getElementById('loadingText').textContent = `Re-uploading to Drive...`;
+    rec.pdfUrl = await uploadPdfToDrive(rec, doc);
+    renderSpreadsheet();
+    await syncToDatabase(rec, activeTab, 'update');
+  } catch (error) {
+    console.error(error);
+    alert("Error regenerating PDF: " + error.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+};
+
+async function batchGenerateList(listToProcess) {
+  if (listToProcess.length === 0) return;
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+
+  try {
+    for (let i = 0; i < listToProcess.length; i++) {
+      const rec = listToProcess[i];
+      document.getElementById('loadingText').textContent = `Generating (${i + 1}/${listToProcess.length}): Unit ${rec.unitNo}...`;
+      const doc = await generatePDFDoc(rec);
+      rec.pdfUrl = await uploadPdfToDrive(rec, doc);
+      rec.status = 'Generated';
+      renderSpreadsheet();
+      await syncToDatabase(rec, activeTab, 'update');
+    }
+    alert(`Successfully generated ${listToProcess.length} notices.`);
+  } catch (error) {
+    console.error(error);
+    alert("Batch generation error: " + error.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+}
+
+document.getElementById('batchGenerateBtn').addEventListener('click', async () => {
+  if (!activeTab) return alert("No active tab selected.");
+  const pendingList = appData[activeTab].filter(b => b.status === 'Pending');
+  if (pendingList.length === 0) return alert("There are no Pending notices in this tab.");
+  if (!confirm(`Generate PDFs for all ${pendingList.length} Pending notices in "${activeTab}"?`)) return;
+  await batchGenerateList(pendingList);
+});
+
+document.getElementById('generateSelectedBtn').addEventListener('click', async () => {
+  if (!activeTab) return;
+  const selectedRecords = appData[activeTab].filter(b => selectedIds.has(b.id));
+  if (selectedRecords.length === 0) return alert("No rows selected.");
+  if (!confirm(`Generate PDFs for ${selectedRecords.length} selected notice(s)?`)) return;
+  await batchGenerateList(selectedRecords);
+});
+
+document.getElementById('downloadSelectedZipBtn').addEventListener('click', async () => {
+  if (!activeTab) return;
+  const selectedWithPdf = appData[activeTab].filter(b => selectedIds.has(b.id) && b.pdfUrl && b.pdfUrl.trim() !== '');
+  if (selectedWithPdf.length === 0) {
+    return alert("None of the selected rows have generated PDFs yet.");
+  }
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = `Preparing ZIP...`;
+
+  try {
+    const zip = new JSZip();
+    let count = 0;
+
+    for (let i = 0; i < selectedWithPdf.length; i++) {
+      const rec = selectedWithPdf[i];
+      try {
+        document.getElementById('loadingText').textContent = `Fetching (${i + 1}/${selectedWithPdf.length}): Unit ${rec.unitNo}...`;
+        const response = await fetch(rec.pdfUrl);
+        if (!response.ok) throw new Error("Fetch failed");
+        const blob = await response.blob();
+        const fileName = `Abiso sa Pagbubukas ng Unit - Unit ${rec.unitNo}.pdf`;
+        const propertyName = normalizePropertyName(rec.property || activeTab);
+        const monthName = getMonthFolderName(rec.maintDate || rec.noticeDate);
+        zip.file(`${propertyName}/${monthName}/${fileName}`, blob);
+        count++;
+      } catch (err) {
+        console.warn(`Skipped Unit ${rec.unitNo}:`, err);
+      }
+    }
+
+    if (count === 0) throw new Error("Could not download any PDF files.");
+    const content = await zip.generateAsync({ type: "blob" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(content);
+    a.download = `Unit Opening Notices - ${activeTab} - ${new Date().toISOString().split('T')[0]}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  } catch (error) {
+    alert("Error creating ZIP: " + error.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+});
+
+document.getElementById('exportToDriveBtn').addEventListener('click', async () => {
+  if (!activeTab) return alert("No active tab selected.");
+  const records = appData[activeTab] || [];
+  if (records.length === 0) return alert(`No records in "${activeTab}" to export.`);
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = `Exporting ${activeTab} to Google Drive...`;
+
+  try {
+    const exportRows = records.map(r => ({
+      'Property': r.property,
+      'Unit No.': r.unitNo,
+      'Location': r.location,
+      'Notice Date': r.noticeDate,
+      'Maintenance Date': r.maintDate,
+      'Maintenance Start': r.maintStart,
+      'Maintenance End': r.maintEnd,
+      'Cleaning Date': r.cleanDate,
+      'Cleaning Start': r.cleanStart,
+      'Cleaning End': r.cleanEnd,
+      'Status': r.status,
+      'PDF Link': r.pdfUrl,
+      'Date Sent': r.dateSent,
+      'Notes': r.notes
+    }));
+
+    const ws = XLSX.utils.json_to_sheet(exportRows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, activeTab);
+
+    const base64Xlsx = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+    const dateStamp = new Date().toISOString().split('T')[0];
+    const fileName = `Unit Opening Notices - ${activeTab} (${dateStamp}).xlsx`;
+
+    const res = await callAppsScript({
+      action: 'exportExcelToDrive',
+      fileName: fileName,
+      base64: base64Xlsx
+    });
+
+    if (res.success && res.fileUrl) {
+      if (confirm(`Exported "${fileName}" to Google Drive!\n\nClick OK to open the file in Google Drive.`)) {
+        window.open(res.fileUrl, '_blank');
+      }
+    } else {
+      throw new Error(res.error || 'Failed to export file to Drive.');
+    }
+  } catch (err) {
+    console.error(err);
+    alert("Export to Drive failed: " + err.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+});
+
+window.markAsSent = async function(recordId) {
+  const rec = appData[activeTab].find(b => b.id === recordId);
+  if (!rec) return;
+  rec.status = 'Sent';
+  rec.dateSent = new Date().toISOString().split('T')[0];
+  renderSpreadsheet();
+  await syncToDatabase(rec, activeTab, 'update');
+};
+
+document.getElementById('clearCurrentTabBtn').addEventListener('click', async () => {
+  if (!activeTab) return alert("No active tab selected.");
+  if (!confirm(`Clear ALL data in the "${activeTab}" tab? This will wipe Google Sheets data.`)) return;
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = `Clearing tab ${activeTab}...`;
+
+  try {
+    const resData = await callAppsScript({ action: 'clearTab', tabName: activeTab });
+    if (resData.success) {
+      appData[activeTab] = [];
+      selectedIds.clear();
+      renderSpreadsheet();
+      alert(`Tab "${activeTab}" cleared.`);
+    }
+  } catch (e) {
+    alert("Error clearing tab.");
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+});
+
+document.getElementById('addFormBtn').addEventListener('click', async () => {
+  const unitNo = document.getElementById('inputUnitNo').value.trim();
+  if (!unitNo) return alert("Enter Unit No.");
+
+  const property = normalizePropertyName(document.getElementById('inputProperty').value);
+  const targetTab = property;
+  const location = document.getElementById('inputLocation').value.trim() || `Eve's Residences - ${property}`;
+  const noticeDate = document.getElementById('inputNoticeDate').value || new Date().toISOString().split('T')[0];
+  const maintDate = document.getElementById('inputMaintDate').value || noticeDate;
+  const maintStart = document.getElementById('inputMaintStart').value.trim() || '8:00am';
+  const maintEnd = document.getElementById('inputMaintEnd').value.trim() || '6:00pm';
+  const cleanDate = document.getElementById('inputCleanDate').value || maintDate;
+  const cleanStart = document.getElementById('inputCleanStart').value.trim() || '8:00 am';
+  const cleanEnd = document.getElementById('inputCleanEnd').value.trim() || '8:00pm';
+  const notes = document.getElementById('inputNotes').value.trim();
+
+  if (!appData[targetTab]) appData[targetTab] = [];
+
+  const newRec = {
+    id: `${unitNo}_${Date.now()}`,
+    property, unitNo, location, noticeDate,
+    maintDate, maintStart, maintEnd,
+    cleanDate, cleanStart, cleanEnd,
+    notes, status: 'Pending', pdfUrl: '', dateSent: ''
+  };
+
+  appData[targetTab].push(newRec);
+  document.getElementById('inputUnitNo').value = '';
+  document.getElementById('inputNotes').value = '';
+
+  activeTab = targetTab;
+  renderTabs();
+  renderSpreadsheet();
+
+  await syncToDatabase(newRec, targetTab, 'save');
+});
+
+document.getElementById('excelInput').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try {
+      const data = new Uint8Array(evt.target.result);
+      workbookCache = XLSX.read(data, { type: 'array', cellDates: true });
+      const sheetSelect = document.getElementById('sheetSelect');
+      sheetSelect.innerHTML = '';
+      workbookCache.SheetNames.forEach(name => {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        sheetSelect.appendChild(opt);
+      });
+      document.getElementById('sheetSelectionArea').classList.remove('hidden');
+    } catch (err) {
+      alert("Error reading Excel file.");
+    } finally {
+      document.getElementById('excelInput').value = '';
+    }
+  };
+  reader.readAsArrayBuffer(file);
+});
+
+document.getElementById('confirmLoadSheetBtn').addEventListener('click', async () => {
+  if (!workbookCache) return;
+  const selectedSheetName = document.getElementById('sheetSelect').value;
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+
+  try {
+    const worksheet = workbookCache.Sheets[selectedSheetName];
+    const json = XLSX.utils.sheet_to_json(worksheet, { raw: true });
+    if (json.length === 0) return alert("Sheet is empty.");
+
+    for (let i = 0; i < json.length; i++) {
+      document.getElementById('loadingText').textContent = `Uploading Data... (${i + 1}/${json.length})`;
+      const row = json[i];
+      const rowKeys = Object.keys(row).reduce((acc, k) => {
+        acc[k.trim().toUpperCase()] = row[k];
+        return acc;
+      }, {});
+
+      const rawProp = String(rowKeys['PROPERTY'] || rowKeys['BUILDING'] || '').trim().toUpperCase();
+      const matchedProp = normalizePropertyName(rawProp);
+      const unitNo = String(rowKeys['UNIT NO.'] || rowKeys['UNIT NO'] || rowKeys['UNIT'] || '').trim();
+      if (!unitNo) continue;
+
+      const newRec = {
+        id: `${unitNo}_${Date.now()}_${i}`,
+        property: matchedProp,
+        unitNo: unitNo,
+        location: rowKeys['LOCATION'] || `Eve's Residences - ${matchedProp}`,
+        noticeDate: toDateInputValue(rowKeys['DATE'] || rowKeys['NOTICE DATE']) || new Date().toISOString().split('T')[0],
+        maintDate: toDateInputValue(rowKeys['MAINTENANCE DATE']) || new Date().toISOString().split('T')[0],
+        maintStart: rowKeys['MAINTENANCE START'] || '8:00am',
+        maintEnd: rowKeys['MAINTENANCE END'] || '6:00pm',
+        cleanDate: toDateInputValue(rowKeys['CLEANING DATE']) || new Date().toISOString().split('T')[0],
+        cleanStart: rowKeys['CLEANING START'] || '8:00 am',
+        cleanEnd: rowKeys['CLEANING END'] || '8:00pm',
+        notes: rowKeys['NOTES'] || '',
+        status: 'Pending',
+        pdfUrl: '',
+        dateSent: ''
+      };
+
+      if (!appData[matchedProp]) appData[matchedProp] = [];
+      appData[matchedProp].push(newRec);
+      await syncToDatabase(newRec, matchedProp, 'save');
+    }
+
+    activeTab = DEFAULT_PROPERTY;
+    renderTabs();
+    renderSpreadsheet();
+    document.getElementById('sheetSelectionArea').classList.add('hidden');
+    workbookCache = null;
+  } catch (err) {
+    alert("Error importing sheet.");
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+});
+
+window.onload = initDatabase;
+  </script>
+</body>
+</html>
