@@ -112,7 +112,8 @@
         <button onclick="closePreviewModal()" class="text-slate-400 hover:text-slate-700 text-2xl leading-none">&times;</button>
       </div>
       <div id="previewContainer" class="p-6 overflow-y-auto bg-slate-200 flex justify-center flex-1"></div>
-      <div class="p-3 border-t border-slate-200 bg-slate-50 rounded-b-2xl flex justify-end">
+      <div class="p-3 border-t border-slate-200 bg-slate-50 rounded-b-2xl flex gap-2 justify-end">
+        <button onclick="downloadPreviewAsImage()" class="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg font-bold text-sm">Download as Image</button>
         <button onclick="closePreviewModal()" class="px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white rounded-lg font-bold text-sm">Close Preview</button>
       </div>
     </div>
@@ -274,6 +275,11 @@
             <button id="generateSelectedBtn" class="ribbon-btn" disabled>
               <svg class="text-emerald-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"></path></svg>
               <span id="generateSelectedLabel">Generate Selected (0)</span>
+            </button>
+
+            <button id="downloadSelectedImagesBtn" class="ribbon-btn" disabled>
+              <svg class="text-purple-600" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
+              <span id="downloadSelectedImagesLabel">Download Images (0)</span>
             </button>
 
             <button id="downloadSelectedZipBtn" class="ribbon-btn" disabled>
@@ -516,7 +522,7 @@
     </div>
   </div>
 
-  <!-- Hidden PDF Template (Formal Letter Layout) -->
+  <!-- Hidden PDF / Image Template (Formal Letter Layout) -->
   <div id="pdf-template" style="position: absolute; top: -9999px; left: -9999px; opacity: 0; pointer-events: none;">
     <div id="form-page" class="pdf-page relative">
       <div class="notice-wrapper">
@@ -581,7 +587,7 @@
   
 
   <script>
-   const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyU0zjrw-5_rLJXYwuDJeJL5I1CDyybO4iKdUfh58FxVnj2SRy4_ILtDrJBWs0WqleJ3w/exec';
+const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbyU0zjrw-5_rLJXYwuDJeJL5I1CDyybO4iKdUfh58FxVnj2SRy4_ILtDrJBWs0WqleJ3w/exec';
 const ROOT_FOLDER_ID = '1EkR0jMMYP5f03aMsiXo2AUMF_BxIYra3';
 const SPREADSHEET_ID = '1D2VfWn4ft4V99B-ZyqJ_qD2XOeSIxrx_VJvlwFck3Co';
 
@@ -811,14 +817,18 @@ function getMonthFolderName(dateStr) {
 function updateBatchRibbonState() {
   const count = selectedIds.size;
   const genSelBtn = document.getElementById('generateSelectedBtn');
+  const imgSelBtn = document.getElementById('downloadSelectedImagesBtn');
   const zipSelBtn = document.getElementById('downloadSelectedZipBtn');
   const genSelLabel = document.getElementById('generateSelectedLabel');
+  const imgSelLabel = document.getElementById('downloadSelectedImagesLabel');
   const zipSelLabel = document.getElementById('downloadSelectedLabel');
 
   if (genSelLabel) genSelLabel.textContent = `Generate Selected (${count})`;
+  if (imgSelLabel) imgSelLabel.textContent = `Download Images (${count})`;
   if (zipSelLabel) zipSelLabel.textContent = `Download Selected ZIP (${count})`;
 
   if (genSelBtn) genSelBtn.disabled = count === 0;
+  if (imgSelBtn) imgSelBtn.disabled = count === 0;
   if (zipSelBtn) zipSelBtn.disabled = count === 0;
 }
 
@@ -925,8 +935,9 @@ function renderSpreadsheet() {
       let actionBtn = '';
       if (rec.status === 'Pending') {
         actionBtn = `
-          <div class="flex justify-end items-center gap-1">
+          <div class="flex justify-end items-center gap-1 flex-wrap">
             <button onclick="generateSingle('${safeId}')" class="bg-slate-800 text-white px-2 py-1 rounded text-xs font-bold hover:bg-slate-900">Generate</button>
+            <button onclick="downloadSingleImage('${safeId}')" class="bg-purple-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-purple-700">Image</button>
             <button onclick="openEditModal('${safeId}')" class="bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-blue-700">Edit</button>
             <button onclick="deleteRecord('${safeId}')" class="bg-red-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-red-700">Del</button>
           </div>`;
@@ -934,13 +945,15 @@ function renderSpreadsheet() {
         actionBtn = `
           <div class="flex justify-end items-center gap-1 flex-wrap">
             <button onclick="regenerateSingle('${safeId}')" class="bg-slate-500 text-white px-2 py-1 rounded text-xs font-bold hover:bg-slate-600">Regenerate</button>
+            <button onclick="downloadSingleImage('${safeId}')" class="bg-purple-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-purple-700">Image</button>
             <button onclick="markAsSent('${safeId}')" class="bg-green-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-green-700">Sent</button>
             <button onclick="openEditModal('${safeId}')" class="bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-blue-700">Edit</button>
             <button onclick="deleteRecord('${safeId}')" class="bg-red-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-red-700">Del</button>
           </div>`;
       } else {
         actionBtn = `
-          <div class="flex justify-end items-center gap-1">
+          <div class="flex justify-end items-center gap-1 flex-wrap">
+            <button onclick="downloadSingleImage('${safeId}')" class="bg-purple-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-purple-700">Image</button>
             <button onclick="openEditModal('${safeId}')" class="bg-blue-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-blue-700">Edit</button>
             <button onclick="deleteRecord('${safeId}')" class="bg-red-600 text-white px-2 py-1 rounded text-xs font-bold hover:bg-red-700">Del</button>
           </div>`;
@@ -1148,7 +1161,7 @@ window.updateDateSent = async function(recordId, newDateStr) {
   await syncToDatabase(rec, activeTab, 'update');
 };
 
-async function generatePDFDoc(rec) {
+function populateNoticeTemplate(rec) {
   const safeSetText = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.textContent = val;
@@ -1172,17 +1185,123 @@ async function generatePDFDoc(rec) {
   safeSetText('outCleanYear', cleanParts.year2);
   safeSetText('outCleanStart', rec.cleanStart || '8:00 am');
   safeSetText('outCleanEnd', rec.cleanEnd || '8:00pm');
+}
 
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF('p', 'mm', [216, 356]);
+async function renderNoticeCanvas(rec) {
+  if (rec) populateNoticeTemplate(rec);
   const formPage = document.getElementById('form-page');
-
-  const canvas = await html2canvas(formPage, {
+  return await html2canvas(formPage, {
     scale: 3,
     useCORS: true,
+    backgroundColor: '#ffffff',
     windowWidth: 1000
   });
+}
 
+window.downloadSingleImage = async function(recordId) {
+  const rec = (activeTab && appData[activeTab])
+    ? appData[activeTab].find(b => b.id === recordId)
+    : null;
+  if (!rec) return;
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = `Exporting Image for Unit ${rec.unitNo}...`;
+
+  try {
+    const canvas = await renderNoticeCanvas(rec);
+    const link = document.createElement('a');
+    link.download = `Abiso sa Pagbubukas ng Unit - Unit ${rec.unitNo} (${rec.noticeDate || 'notice'}).png`;
+    link.href = canvas.toDataURL('image/png', 1.0);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch (err) {
+    console.error(err);
+    alert("Failed to download image: " + err.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+};
+
+window.downloadPreviewAsImage = async function() {
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+  document.getElementById('loadingText').textContent = 'Exporting Template Image...';
+
+  try {
+    const canvas = await renderNoticeCanvas(null);
+    const link = document.createElement('a');
+    link.download = `Notice Template Preview - ${new Date().toISOString().split('T')[0]}.png`;
+    link.href = canvas.toDataURL('image/png', 1.0);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } catch (err) {
+    console.error(err);
+    alert("Failed to export preview image: " + err.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+};
+
+document.getElementById('downloadSelectedImagesBtn').addEventListener('click', async () => {
+  if (!activeTab) return;
+  const selectedRecords = appData[activeTab].filter(b => selectedIds.has(b.id));
+  if (selectedRecords.length === 0) return alert("No rows selected.");
+
+  document.getElementById('loadingOverlay').classList.remove('hidden');
+  document.getElementById('loadingOverlay').classList.add('flex');
+
+  try {
+    if (selectedRecords.length === 1) {
+      const rec = selectedRecords[0];
+      document.getElementById('loadingText').textContent = `Exporting Image for Unit ${rec.unitNo}...`;
+      const canvas = await renderNoticeCanvas(rec);
+      const link = document.createElement('a');
+      link.download = `Abiso sa Pagbubukas ng Unit - Unit ${rec.unitNo} (${rec.noticeDate || 'notice'}).png`;
+      link.href = canvas.toDataURL('image/png', 1.0);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      return;
+    }
+
+    const zip = new JSZip();
+    for (let i = 0; i < selectedRecords.length; i++) {
+      const rec = selectedRecords[i];
+      document.getElementById('loadingText').textContent = `Rendering Image (${i + 1}/${selectedRecords.length}): Unit ${rec.unitNo}...`;
+      const canvas = await renderNoticeCanvas(rec);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png', 1.0));
+      const propertyName = normalizePropertyName(rec.property || activeTab);
+      const monthName = getMonthFolderName(rec.maintDate || rec.noticeDate);
+      const fileName = `Abiso sa Pagbubukas ng Unit - Unit ${rec.unitNo} (${rec.noticeDate || 'notice'}).png`;
+      zip.file(`${propertyName}/${monthName}/${fileName}`, blob);
+    }
+
+    const content = await zip.generateAsync({ type: "blob" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(content);
+    a.download = `Unit Opening Notice Images - ${activeTab} - ${new Date().toISOString().split('T')[0]}.zip`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(a.href);
+  } catch (err) {
+    console.error(err);
+    alert("Error exporting images: " + err.message);
+  } finally {
+    document.getElementById('loadingOverlay').classList.add('hidden');
+    document.getElementById('loadingOverlay').classList.remove('flex');
+  }
+});
+
+async function generatePDFDoc(rec) {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF('p', 'mm', [216, 356]);
+  const canvas = await renderNoticeCanvas(rec);
   const imgData = canvas.toDataURL('image/jpeg', 0.9);
   doc.addImage(imgData, 'JPEG', 0, 0, 216, 356);
   return doc;
